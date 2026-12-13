@@ -30,6 +30,10 @@ function read(bytes: Uint8Array, delimiter: "," | "\t"): DelimitedTable {
   return result.table
 }
 
+// TextEncoder and jsdom can provide typed arrays from different realms.
+const expectBytes = (actual: Uint8Array, expected: Uint8Array) =>
+  expect(Array.from(actual)).toEqual(Array.from(expected))
+
 const values = (table: DelimitedTable) =>
   table.rows.map((row) => row.map((cell) => cell.value))
 
@@ -51,7 +55,7 @@ describe("AC-025: delimited file codec", () => {
       ["0042", "first\r\nsecond", "väl", ""],
       ["0007", "plain", "also quoted", ""],
     ])
-    expect(writeDelimited(table)).toEqual(mixedCsv)
+    expectBytes(writeDelimited(table), mixedCsv)
   })
 
   it("preserves quoted TSV tabs, line breaks, and the trailing cell", () => {
@@ -61,7 +65,7 @@ describe("AC-025: delimited file codec", () => {
       ["0005", "left\tright", "line1\nline2", ""],
       ["0006", "Rae", 'quoted "yes"', ""],
     ])
-    expect(writeDelimited(table)).toEqual(quotedTsv)
+    expectBytes(writeDelimited(table), quotedTsv)
   })
 
   it.each([true, false])(
@@ -73,10 +77,11 @@ describe("AC-025: delimited file codec", () => {
         ["code", "memo"],
         ["0001", "中文, encore"],
       ])
-      expect(writeDelimited(table)).toEqual(bytes)
-      expect(
-        writeDelimited(table, [{ row: 2, column: 2, value: "été" }])
-      ).toEqual(utf16("code,memo\r0001,été", le))
+      expectBytes(writeDelimited(table), bytes)
+      expectBytes(
+        writeDelimited(table, [{ row: 2, column: 2, value: "été" }]),
+        utf16("code,memo\r0001,été", le)
+      )
     }
   )
 
@@ -85,7 +90,8 @@ describe("AC-025: delimited file codec", () => {
     const saved = writeDelimited(table, [
       { row: 2, column: 4, value: "has, separator" },
     ])
-    expect(saved).toEqual(
+    expectBytes(
+      saved,
       utf8(
         csvHead + '0012,"one,two","said ""hi""","has, separator"\n' + csvRest,
         true
@@ -96,12 +102,11 @@ describe("AC-025: delimited file codec", () => {
 
   it("orders edits and escapes embedded quotes", () => {
     const table = read(quotedTsv, "\t")
-    expect(
+    expectBytes(
       writeDelimited(table, [
         { row: 3, column: 2, value: "Ada" },
         { row: 2, column: 3, value: 'other "quotes"\r\nand 😀' },
-      ])
-    ).toEqual(
+      ]),
       utf8(
         tsvHead +
           '0005\t"left\tright"\t"other ""quotes""\r\nand 😀"\t\n' +
@@ -112,23 +117,24 @@ describe("AC-025: delimited file codec", () => {
 
   it("keeps original spelling when an edit restores the value", () => {
     const table = read(mixedCsv, ",")
-    expect(
+    expectBytes(
       writeDelimited(table, [
         { row: 4, column: 3, value: "different" },
         { row: 4, column: 3, value: "also quoted" },
-      ])
-    ).toEqual(mixedCsv)
+      ]),
+      mixedCsv
+    )
   })
 
   it("distinguishes empty files, BOM-only files, and empty final fields", () => {
     for (const bytes of [utf8(""), utf8("", true)]) {
       const table = read(bytes, ",")
       expect(values(table)).toEqual([])
-      expect(writeDelimited(table)).toEqual(bytes)
+      expectBytes(writeDelimited(table), bytes)
     }
     const table = read(utf8("one\nlast"), ",")
     const saved = writeDelimited(table, [{ row: 2, column: 1, value: "" }])
-    expect(saved).toEqual(utf8('one\n""'))
+    expectBytes(saved, utf8('one\n""'))
     expect(values(read(saved, ","))).toEqual([["one"], [""]])
     expect(values(read(utf8("one\n"), ","))).toEqual([["one"]])
   })
@@ -136,7 +142,7 @@ describe("AC-025: delimited file codec", () => {
   it("preserves an emptied record between CR and LF", () => {
     const table = read(utf8("one\rmiddle\nlast"), ",")
     const saved = writeDelimited(table, [{ row: 2, column: 1, value: "" }])
-    expect(saved).toEqual(utf8('one\r""\nlast'))
+    expectBytes(saved, utf8('one\r""\nlast'))
     expect(values(read(saved, ","))).toEqual([["one"], [""], ["last"]])
   })
 
@@ -145,7 +151,7 @@ describe("AC-025: delimited file codec", () => {
     const saved = writeDelimited(table, [
       { row: 1, column: 1, value: "\ufeffstart" },
     ])
-    expect(saved).toEqual(utf8('"\ufeffstart",end'))
+    expectBytes(saved, utf8('"\ufeffstart",end'))
     expect(values(read(saved, ","))).toEqual([["\ufeffstart", "end"]])
   })
 
@@ -154,7 +160,7 @@ describe("AC-025: delimited file codec", () => {
     const saved = writeDelimited(table, [
       { row: 1, column: 1, value: "\u0000start" },
     ])
-    expect(saved).toEqual(utf16('"\u0000start",end', true))
+    expectBytes(saved, utf16('"\u0000start",end', true))
     expect(values(read(saved, ","))).toEqual([["\u0000start", "end"]])
   })
 
@@ -193,7 +199,7 @@ describe("AC-025: delimited file codec", () => {
         source,
         diagnostic: { kind, row, column, sourceLine, sourceColumn },
       })
-      expect(bytes).toEqual(utf8(source))
+      expectBytes(bytes, utf8(source))
     }
   )
 
