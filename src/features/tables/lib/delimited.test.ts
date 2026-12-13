@@ -64,18 +64,21 @@ describe("AC-025: delimited file codec", () => {
     expect(writeDelimited(table)).toEqual(quotedTsv)
   })
 
-  it.each([true, false])("preserves UTF-16 byte order (little endian: %s)", (le) => {
-    const bytes = utf16('code,memo\r0001,"中文, encore"', le)
-    const table = read(bytes, ",")
-    expect(values(table)).toEqual([
-      ["code", "memo"],
-      ["0001", "中文, encore"],
-    ])
-    expect(writeDelimited(table)).toEqual(bytes)
-    expect(writeDelimited(table, [{ row: 2, column: 2, value: "été" }])).toEqual(
-      utf16("code,memo\r0001,été", le)
-    )
-  })
+  it.each([true, false])(
+    "preserves UTF-16 byte order (little endian: %s)",
+    (le) => {
+      const bytes = utf16('code,memo\r0001,"中文, encore"', le)
+      const table = read(bytes, ",")
+      expect(values(table)).toEqual([
+        ["code", "memo"],
+        ["0001", "中文, encore"],
+      ])
+      expect(writeDelimited(table)).toEqual(bytes)
+      expect(
+        writeDelimited(table, [{ row: 2, column: 2, value: "été" }])
+      ).toEqual(utf16("code,memo\r0001,été", le))
+    }
+  )
 
   it("quotes an edit and preserves the other CSV bytes", () => {
     const table = read(mixedCsv, ",")
@@ -83,7 +86,10 @@ describe("AC-025: delimited file codec", () => {
       { row: 2, column: 4, value: "has, separator" },
     ])
     expect(saved).toEqual(
-      utf8(csvHead + '0012,"one,two","said ""hi""","has, separator"\n' + csvRest, true)
+      utf8(
+        csvHead + '0012,"one,two","said ""hi""","has, separator"\n' + csvRest,
+        true
+      )
     )
     expect(values(read(saved, ","))[1]?.[3]).toBe("has, separator")
   })
@@ -96,7 +102,11 @@ describe("AC-025: delimited file codec", () => {
         { row: 2, column: 3, value: 'other "quotes"\r\nand 😀' },
       ])
     ).toEqual(
-      utf8(tsvHead + '0005\t"left\tright"\t"other ""quotes""\r\nand 😀"\t\n' + tsvLast.replace("Rae", "Ada"))
+      utf8(
+        tsvHead +
+          '0005\t"left\tright"\t"other ""quotes""\r\nand 😀"\t\n' +
+          tsvLast.replace("Rae", "Ada")
+      )
     )
   })
 
@@ -132,14 +142,18 @@ describe("AC-025: delimited file codec", () => {
 
   it("preserves an edited leading U+FEFF without adding a BOM", () => {
     const table = read(utf8("start,end"), ",")
-    const saved = writeDelimited(table, [{ row: 1, column: 1, value: "\ufeffstart" }])
+    const saved = writeDelimited(table, [
+      { row: 1, column: 1, value: "\ufeffstart" },
+    ])
     expect(saved).toEqual(utf8('"\ufeffstart",end'))
     expect(values(read(saved, ","))).toEqual([["\ufeffstart", "end"]])
   })
 
   it("quotes a leading null after a UTF-16LE BOM", () => {
     const table = read(utf16("start,end", true), ",")
-    const saved = writeDelimited(table, [{ row: 1, column: 1, value: "\u0000start" }])
+    const saved = writeDelimited(table, [
+      { row: 1, column: 1, value: "\u0000start" },
+    ])
     expect(saved).toEqual(utf16('"\u0000start",end', true))
     expect(values(read(saved, ","))).toEqual([["\u0000start", "end"]])
   })
